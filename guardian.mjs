@@ -226,6 +226,7 @@ export const idManual = (d = new Date()) => `${d.toISOString().replace(/[-:]/g, 
 
 if (process.argv[1]?.endsWith('guardian.mjs')) {
   try {
+    if (!process.env.OFICIOPRO_TOKEN && !process.env.GOOGLE_OAUTH_REFRESH_TOKEN) { console.log('Guardián: sin configurar (faltan los secretos); no se hace nada.'); process.exit(0); }
     if (!process.env.OFICIOPRO_TOKEN) throw new Error('falta el secreto OFICIOPRO_TOKEN del guardián');
     const repo = process.env.OFICIOPRO_REPO || await descubrirRepo(process.env.OFICIOPRO_TOKEN, process.env.GITHUB_REPOSITORY);
     const gh = github(process.env.OFICIOPRO_TOKEN, repo);
