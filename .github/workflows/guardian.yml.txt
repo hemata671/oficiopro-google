@@ -1,0 +1,79 @@
+# Guardián de Google v2 (README.md). Único workflow de este repositorio. Sin dependencias de npm; acciones fijadas por commit.
+# Cada 2 h atiende como mucho UNA solicitud del repositorio principal; el día 1 de cada mes comprueba el acceso y deja un latido (GitHub
+# desactiva lo programado tras 60 días sin actividad en repositorios públicos). A mano: Actions → Guardián → Run workflow.
+# «atender» es el ÚNICO trabajo con secretos y solo puede leer este repositorio. «registrar» y «latido» escriben aquí, sin secretos.
+name: Guardián
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+    - cron: '41 5 1 * *'
+  workflow_dispatch:
+    inputs:
+      comprobar:
+        description: 'Hacer una comprobación de acceso (si) o atender la solicitud pendiente (no)'
+        type: choice
+        options: ['si', 'no']
+        default: 'si'
+permissions:
+  contents: read
+concurrency:
+  group: guardian
+  cancel-in-progress: false
+jobs:
+  atender:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      id: ${{ steps.guardian.outputs.id }}
+      sha256: ${{ steps.guardian.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - id: guardian
+        run: node guardian.mjs
+        env:
+          FORZAR_COMPROBAR: ${{ ((github.event_name == 'workflow_dispatch' && inputs.comprobar == 'si') || github.event.schedule == '41 5 1 * *') && 'si' || 'no' }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+          OFICIOPRO_TOKEN: ${{ secrets.OFICIOPRO_TOKEN }}
+          OFICIOPRO_REPO: ${{ secrets.OFICIOPRO_REPO }}
+  registrar:
+    # Anota la huella de la respuesta escrita: el repositorio principal solo acepta respuestas registradas aquí.
+    needs: atender
+    if: needs.atender.outputs.id != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          ID: ${{ needs.atender.outputs.id }}
+          SHA: ${{ needs.atender.outputs.sha256 }}
+          DOMINIO: users.noreply.github.com
+        run: |
+          [[ "$ID" =~ ^[0-9]{8}T[0-9]{6}Z-[a-z0-9]{4,16}$ && "$SHA" =~ ^[0-9a-f]{64}$ ]] || { echo 'salida no válida'; exit 1; }
+          mkdir -p registro && printf '%s\n' "$SHA" > "registro/$ID"
+          git config user.name 'guardian' && git config user.email "guardian@$DOMINIO"
+          git add registro && git commit -q -m "Registro $ID"
+          for i in 1 2 3; do git push -q && exit 0; git pull -q --rebase; done; exit 1
+  latido:
+    if: github.event.schedule == '41 5 1 * *'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          DOMINIO: users.noreply.github.com
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > latido.txt
+          git config user.name 'guardian' && git config user.email "guardian@$DOMINIO"
+          git add latido.txt && git commit -q -m 'Latido mensual'
+          for i in 1 2 3; do git push -q && exit 0; git pull -q --rebase; done; exit 1
