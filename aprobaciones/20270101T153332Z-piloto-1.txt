@@ -1,0 +1,7 @@
+# Lote piloto-1: 3 web(s). Aprobar = estas webs pueden publicarse y darse de alta en Google.
+lote piloto-1
+plan dc0aaa793bd27d2292cb13b989ad8f1a75015d3fc62a842306d0bb68b82f5b64
+caduca 2027-01-08
+https://platocoste.pages.dev/
+https://rutacuenta.pages.dev/
+https://vatiocuenta.pages.dev/
